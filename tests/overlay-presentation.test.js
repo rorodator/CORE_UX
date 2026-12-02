@@ -79,6 +79,19 @@ function isOwnedLayer(element) {
     return element.matches('.core-modal-backdrop, .core-modal, .core-side-panel-backdrop, .core-side-panel');
 }
 
+/**
+ * @param {HTMLElement} element
+ * @param {'animationend' | 'animationcancel'} type
+ * @param {string} animationName
+ * @returns {Event}
+ */
+function ownedAnimationEvent(element, type, animationName) {
+    const event = new document.defaultView.Event(type, { bubbles: true });
+    Object.defineProperty(event, 'target', { value: element });
+    Object.defineProperty(event, 'animationName', { value: animationName });
+    return event;
+}
+
 HTMLElement.prototype.getAnimations = function getAnimations() {
     if (animationMode === 'missing' || animationMode === 'events') {
         return [];
@@ -711,8 +724,16 @@ test('I — a declared CSS animation completes on animationend or animationcance
         assert.equal(hostOf(overlay).getAttribute('data-core-overlay-phase'), 'entering');
         const backdrop = overlay.querySelector('.core-modal-backdrop');
         const surface = surfaceOf(overlay);
-        backdrop.dispatchEvent(new document.defaultView.Event('animationcancel', { bubbles: true }));
-        surface.dispatchEvent(new document.defaultView.Event('animationend', { bubbles: true }));
+        backdrop.dispatchEvent(ownedAnimationEvent(
+            backdrop,
+            'animationcancel',
+            'core-overlay-backdrop-in'
+        ));
+        surface.dispatchEvent(ownedAnimationEvent(
+            surface,
+            'animationend',
+            'core-overlay-dialog-in'
+        ));
         await new Promise((resolve) => {
             setTimeout(resolve, 0);
         });
@@ -721,17 +742,87 @@ test('I — a declared CSS animation completes on animationend or animationcance
         overlay.close();
         await frames();
         assert.equal(hostOf(overlay).getAttribute('data-core-overlay-phase'), 'leaving');
-        overlay.querySelector('.core-modal-backdrop').dispatchEvent(
-            new document.defaultView.Event('animationend', { bubbles: true })
-        );
-        surfaceOf(overlay).dispatchEvent(
-            new document.defaultView.Event('animationend', { bubbles: true })
-        );
+        const leavingSurface = surfaceOf(overlay);
+        overlay.querySelector('.core-modal-backdrop').dispatchEvent(ownedAnimationEvent(
+            /** @type {HTMLElement} */ (overlay.querySelector('.core-modal-backdrop')),
+            'animationend',
+            'core-overlay-backdrop-out'
+        ));
+        leavingSurface.dispatchEvent(ownedAnimationEvent(
+            leavingSurface,
+            'animationend',
+            'core-overlay-dialog-out'
+        ));
         await new Promise((resolve) => {
             setTimeout(resolve, 0);
         });
         assert.equal(hostOf(overlay).hasAttribute('hidden'), true);
     } finally {
+        if (original) {
+            window.getComputedStyle = original;
+        } else {
+            delete window.getComputedStyle;
+        }
+        animationMode = 'running';
+    }
+});
+
+test('fallback animation events ignore bubbled consumer animations', async () => {
+    const { overlay } = mount();
+    enableMotion(overlay);
+    animationMode = 'events';
+    const originalGetAnimations = HTMLElement.prototype.getAnimations;
+    delete HTMLElement.prototype.getAnimations;
+    const original = window.getComputedStyle;
+    window.getComputedStyle = (element) => ({
+        display: '',
+        visibility: 'visible',
+        animationDuration: '240ms',
+        get animationName() {
+            const phase = element.closest?.('[data-core-overlay-phase]')?.getAttribute('data-core-overlay-phase');
+            return phase === 'leaving' ? 'core-overlay-dialog-out' : 'core-overlay-dialog-in';
+        },
+        getPropertyValue() {
+            return '';
+        }
+    });
+
+    try {
+        overlay.show();
+        await finishPhase('entering');
+        overlay.close();
+        await frames();
+        assert.equal(hostOf(overlay).getAttribute('data-core-overlay-phase'), 'leaving');
+        const surface = surfaceOf(overlay);
+        const child = document.createElement('motion-child');
+        surface.appendChild(child);
+        child.dispatchEvent(ownedAnimationEvent(child, 'animationend', 'consumer-spin'));
+        await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+        });
+        assert.equal(hostOf(overlay).getAttribute('data-core-overlay-phase'), 'leaving');
+        surface.dispatchEvent(ownedAnimationEvent(surface, 'animationend', 'consumer-spin'));
+        await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+        });
+        assert.equal(hostOf(overlay).getAttribute('data-core-overlay-phase'), 'leaving');
+        const backdrop = overlay.querySelector('.core-modal-backdrop');
+        backdrop.dispatchEvent(ownedAnimationEvent(
+            /** @type {HTMLElement} */ (backdrop),
+            'animationend',
+            'core-overlay-backdrop-out'
+        ));
+        surface.dispatchEvent(ownedAnimationEvent(surface, 'animationend', 'core-overlay-dialog-out'));
+        await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+        });
+        assert.equal(hostOf(overlay).hasAttribute('hidden'), true);
+    } finally {
+        if (originalGetAnimations) {
+            HTMLElement.prototype.getAnimations = originalGetAnimations;
+        } else {
+            delete HTMLElement.prototype.getAnimations;
+        }
         if (original) {
             window.getComputedStyle = original;
         } else {
@@ -1028,12 +1119,28 @@ test('a nested modal keeps its own presentation when the outer one moves', async
     assert.equal(outerHost.hasAttribute('inert'), true);
     assert.equal(outerHost.contains(innerHost), true);
     assert.equal(innerHost.hasAttribute('hidden'), false);
+    const innerCloses = [];
+    inner.addEventListener('core-modal-close', (event) => {
+        if (event.target === inner) {
+            innerCloses.push(event.detail.reason);
+        }
+    });
+    dispatchDocument('keydown', { key: 'Escape' });
+    assert.deepEqual(innerCloses, []);
+    assert.equal(inner.open, true);
+    const tabDuringLeave = dispatchDocument('keydown', { key: 'Tab' });
+    assert.equal(tabDuringLeave.defaultPrevented, false);
 
     overlay.close({ immediate: true });
     assert.equal(outerHost.hasAttribute('hidden'), true);
     assert.equal(inner.open, true);
     assert.equal(inner.isConnected, true);
     assert.equal(document.activeElement, trigger);
+    dispatchDocument('keydown', { key: 'Escape' });
+    assert.deepEqual(innerCloses, []);
+    assert.equal(inner.open, true);
+    const tabAfterHidden = dispatchDocument('keydown', { key: 'Tab' });
+    assert.equal(tabAfterHidden.defaultPrevented, false);
 
     inner.close({ immediate: true });
     assert.equal(inner.open, false);

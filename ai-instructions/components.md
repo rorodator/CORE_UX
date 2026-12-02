@@ -164,6 +164,9 @@ unlock the page while another overlay remains open.
 - Presentation selectors are direct children of that overlay's host. A nested
   modal or panel owns its own host and is not animated by its ancestor. An
   ancestor that is leaving stays inert, so descendants are not interactive.
+  While an overlay's surface is hidden or inside an inert ancestor, its focus
+  controller may stay active for a retained instance but must not own Escape
+  or Tab.
 - `inert` is applied only to a **leaving** overlay host, never to `document`
   or an ancestor. Opening removes it before focus moves inside.
 - Dialog motion is opacity plus `--core-overlay-translate` on Y. Drawer

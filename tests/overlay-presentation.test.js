@@ -17,7 +17,7 @@ HTMLElement.prototype.blur = function blur() {
     }
 };
 
-/** @type {'running' | 'missing' | 'events'} */
+/** @type {'running' | 'missing' | 'events' | 'finished'} */
 let animationMode = 'running';
 let reducedMotion = false;
 const motionListeners = new Set();
@@ -55,6 +55,30 @@ function setReducedMotion(value) {
     }
 }
 
+/**
+ * @param {HTMLElement} element
+ * @param {string} phase
+ * @returns {string}
+ */
+function ownedAnimationName(element, phase) {
+    const leaving = phase === 'leaving';
+    if (element.matches('.core-modal-backdrop, .core-side-panel-backdrop')) {
+        return leaving ? 'core-overlay-backdrop-out' : 'core-overlay-backdrop-in';
+    }
+    if (element.matches('.core-side-panel')) {
+        return leaving ? 'core-overlay-drawer-out-right' : 'core-overlay-drawer-in-right';
+    }
+    return leaving ? 'core-overlay-dialog-out' : 'core-overlay-dialog-in';
+}
+
+/**
+ * @param {HTMLElement} element
+ * @returns {boolean}
+ */
+function isOwnedLayer(element) {
+    return element.matches('.core-modal-backdrop, .core-modal, .core-side-panel-backdrop, .core-side-panel');
+}
+
 HTMLElement.prototype.getAnimations = function getAnimations() {
     if (animationMode === 'missing' || animationMode === 'events') {
         return [];
@@ -64,8 +88,16 @@ HTMLElement.prototype.getAnimations = function getAnimations() {
     if (phase !== 'entering' && phase !== 'leaving') {
         return [];
     }
-    if (!this.matches('.core-modal-backdrop, .core-modal, .core-side-panel-backdrop, .core-side-panel')) {
+    if (!isOwnedLayer(this)) {
         return [];
+    }
+    if (animationMode === 'finished') {
+        return [{
+            animationName: ownedAnimationName(this, phase),
+            playState: 'finished',
+            finished: Promise.resolve(),
+            cancel() {}
+        }];
     }
     const existing = animationRecords.find((record) => (
         record.element === this && record.phase === phase && record.playState === 'running'
@@ -88,6 +120,7 @@ HTMLElement.prototype.getAnimations = function getAnimations() {
         animation: null
     };
     const animation = {
+        animationName: ownedAnimationName(this, phase),
         get playState() {
             return record.playState;
         },
@@ -779,6 +812,257 @@ test('J — core-side-panel keeps the same immediate functional contract', async
     overlay.remove();
     await frames();
     assert.equal(overlay.isConnected, false);
+});
+
+test('immediate close hides during entry and during leave without a second notification', async () => {
+    const { overlay, trigger } = mount();
+    enableMotion(overlay);
+    const host = hostOf(overlay);
+    const reasons = [];
+    overlay.addEventListener('core-modal-close', (event) => {
+        reasons.push(event.detail.reason);
+    });
+
+    overlay.show();
+    await frames();
+    assert.equal(host.getAttribute('data-core-overlay-phase'), 'entering');
+    overlay.close({ immediate: true });
+    assert.equal(overlay.open, false);
+    assert.equal(overlay.isConnected, true);
+    assert.equal(host.hasAttribute('hidden'), true);
+    assert.equal(host.hasAttribute('data-core-overlay-phase'), false);
+    assert.equal(host.hasAttribute('inert'), false);
+    assert.equal(document.activeElement, trigger);
+    assert.deepEqual(reasons, []);
+
+    overlay.show();
+    await frames();
+    await finishPhase('entering');
+    overlay.requestClose('escape');
+    assert.equal(reasons.length, 1);
+    assert.equal(host.getAttribute('data-core-overlay-phase'), 'leaving');
+    assert.equal(host.hasAttribute('hidden'), false);
+    overlay.close({ immediate: true });
+    assert.equal(reasons.length, 1);
+    assert.equal(overlay.open, false);
+    assert.equal(overlay.isConnected, true);
+    assert.equal(host.hasAttribute('hidden'), true);
+    assert.equal(document.activeElement, trigger);
+
+    overlay.show();
+    assert.equal(overlay.open, true);
+    assert.equal(host.hasAttribute('hidden'), false);
+    assert.equal(document.activeElement, overlay.querySelector('#name'));
+    await frames();
+    const stale = animationRecords.filter((record) => record.phase === 'leaving');
+    for (const record of stale) {
+        record.playState = 'finished';
+        record.resolve();
+    }
+    await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+    });
+    assert.equal(overlay.open, true);
+    assert.equal(host.hasAttribute('hidden'), false);
+});
+
+test('immediate close on a side panel keeps the instance and does not repeat the close event', async () => {
+    const { overlay, trigger } = mount({
+        tag: 'core-side-panel',
+        content: '<button id="panel-action" type="button">Go</button>'
+    });
+    enableMotion(overlay);
+    const host = hostOf(overlay);
+    let closes = 0;
+    overlay.addEventListener('core-side-panel-close', () => {
+        closes += 1;
+    });
+
+    overlay.setAttribute('open', '');
+    await frames();
+    overlay.querySelector('[data-core-side-panel-close]').dispatchEvent(
+        new document.defaultView.Event('click', { bubbles: true, cancelable: true })
+    );
+    assert.equal(closes, 1);
+    assert.equal(host.getAttribute('data-core-overlay-phase'), 'leaving');
+    overlay.close({ immediate: true });
+    assert.equal(closes, 1);
+    assert.equal(overlay.isConnected, true);
+    assert.equal(host.hasAttribute('hidden'), true);
+    assert.equal(document.activeElement, trigger);
+
+    overlay.setAttribute('open', '');
+    assert.equal(overlay.open, true);
+    assert.equal(host.hasAttribute('hidden'), false);
+});
+
+test('an animation that already finished before arming still settles', async () => {
+    const { overlay } = mount();
+    enableMotion(overlay);
+    animationMode = 'finished';
+    overlay.show();
+    assert.equal(overlay.open, true);
+    assert.equal(hostOf(overlay).getAttribute('data-core-overlay-phase'), 'entering');
+    await frames(3);
+    assert.equal(hostOf(overlay).getAttribute('data-core-overlay-phase'), 'visible');
+    assert.equal(hostOf(overlay).hasAttribute('hidden'), false);
+
+    animationMode = 'finished';
+    overlay.close();
+    assert.equal(overlay.open, false);
+    await frames(3);
+    assert.equal(hostOf(overlay).hasAttribute('hidden'), true);
+    assert.equal(document.activeElement?.id, 'trigger');
+});
+
+test('a declared animation that already ended still settles without the event', async () => {
+    const { overlay } = mount();
+    enableMotion(overlay, { enter: '20ms', leave: '20ms' });
+    animationMode = 'events';
+    const original = window.getComputedStyle;
+    window.getComputedStyle = (element) => ({
+        animationDuration: '20ms',
+        get animationName() {
+            const phase = element.closest?.('[data-core-overlay-phase]')?.getAttribute('data-core-overlay-phase');
+            if (phase === 'entering' && element.matches('.core-modal, .core-modal-backdrop')) {
+                return element.matches('.core-modal-backdrop')
+                    ? 'core-overlay-backdrop-in'
+                    : 'core-overlay-dialog-in';
+            }
+            if (phase === 'leaving' && element.matches('.core-modal, .core-modal-backdrop')) {
+                return element.matches('.core-modal-backdrop')
+                    ? 'core-overlay-backdrop-out'
+                    : 'core-overlay-dialog-out';
+            }
+            return 'none';
+        },
+        getPropertyValue(name) {
+            let current = element;
+            while (current) {
+                const value = current.style?.getPropertyValue?.(name)?.trim();
+                if (value) {
+                    return value;
+                }
+                current = current.parentElement;
+            }
+            return '';
+        }
+    });
+    try {
+        overlay.show();
+        await new Promise((resolve) => {
+            setTimeout(resolve, 80);
+        });
+        assert.equal(overlay.open, true);
+        assert.equal(hostOf(overlay).getAttribute('data-core-overlay-phase'), 'visible');
+        overlay.close();
+        await new Promise((resolve) => {
+            setTimeout(resolve, 80);
+        });
+        assert.equal(overlay.open, false);
+        assert.equal(hostOf(overlay).hasAttribute('hidden'), true);
+    } finally {
+        if (original) {
+            window.getComputedStyle = original;
+        } else {
+            delete window.getComputedStyle;
+        }
+    }
+});
+
+test('an unrelated animation on the surface is not cancelled', async () => {
+    const { overlay } = mount();
+    enableMotion(overlay);
+    const consumer = {
+        animationName: 'consumer-spin',
+        playState: 'running',
+        finished: new Promise(() => {}),
+        cancel() {
+            this.playState = 'idle';
+        }
+    };
+    const original = HTMLElement.prototype.getAnimations;
+    HTMLElement.prototype.getAnimations = function getAnimationsWithConsumer() {
+        const owned = original.call(this);
+        if (this.classList.contains('core-modal') && owned.length) {
+            return [...owned, consumer];
+        }
+        return owned;
+    };
+    try {
+        overlay.show();
+        await frames();
+        overlay.close();
+        assert.equal(consumer.playState, 'running');
+        assert.equal(hostOf(overlay).getAttribute('data-core-overlay-phase'), 'leaving');
+        overlay.close({ immediate: true });
+        assert.equal(consumer.playState, 'running');
+        assert.equal(hostOf(overlay).hasAttribute('hidden'), true);
+    } finally {
+        HTMLElement.prototype.getAnimations = original;
+    }
+});
+
+test('a nested modal keeps its own presentation when the outer one moves', async () => {
+    const { overlay, trigger } = mount({
+        content: '<core-modal id="inner" title="Inner"><input id="inner-field"></core-modal>'
+    });
+    enableMotion(overlay);
+    const inner = overlay.querySelector('#inner');
+    const outerHost = hostOf(overlay);
+    const innerHost = hostOf(inner);
+
+    overlay.show();
+    inner.show();
+    assert.equal(overlay.open, true);
+    assert.equal(inner.open, true);
+    assert.equal(outerHost.getAttribute('data-core-overlay-phase'), 'entering');
+    assert.equal(innerHost.getAttribute('data-core-overlay-phase'), 'entering');
+    assert.equal(innerHost.parentElement, inner);
+    assert.equal(document.activeElement, inner.querySelector('#inner-field'));
+
+    overlay.close();
+    assert.equal(overlay.open, false);
+    assert.equal(inner.open, true);
+    assert.equal(inner.isConnected, true);
+    assert.equal(outerHost.hasAttribute('inert'), true);
+    assert.equal(outerHost.contains(innerHost), true);
+    assert.equal(innerHost.hasAttribute('hidden'), false);
+
+    overlay.close({ immediate: true });
+    assert.equal(outerHost.hasAttribute('hidden'), true);
+    assert.equal(inner.open, true);
+    assert.equal(inner.isConnected, true);
+    assert.equal(document.activeElement, trigger);
+
+    inner.close({ immediate: true });
+    assert.equal(inner.open, false);
+    assert.equal(innerHost.hasAttribute('hidden'), true);
+    assert.equal(inner.isConnected, true);
+});
+
+test('sibling overlays stay independent while one leave is immediate', async () => {
+    const first = mount();
+    enableMotion(first.overlay);
+    const secondHolder = document.createElement('div');
+    secondHolder.innerHTML = '<core-modal id="second" title="Second"><input id="second-field"></core-modal>';
+    const second = secondHolder.firstElementChild;
+    document.body.appendChild(second);
+    enableMotion(second);
+
+    first.overlay.show();
+    second.show();
+    await frames();
+    await finishPhase('entering');
+    second.requestClose('escape');
+    assert.equal(hostOf(second).getAttribute('data-core-overlay-phase'), 'leaving');
+    assert.equal(first.overlay.open, true);
+    assert.equal(hostOf(first.overlay).hasAttribute('inert'), false);
+    assert.equal(hostOf(first.overlay).contains(hostOf(second)), false);
+    second.close({ immediate: true });
+    assert.equal(hostOf(second).hasAttribute('hidden'), true);
+    assert.equal(first.overlay.open, true);
+    assert.equal(document.activeElement, first.overlay.querySelector('#name'));
 });
 
 test('surface duration alone still runs presentation, and a zero duration does not', async () => {

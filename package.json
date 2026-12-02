@@ -5,7 +5,8 @@
   "scripts": {
     "build": "tailwindcss -i ./styles/core-ux.css -o ./dist/core-ux.css --minify",
     "watch": "tailwindcss -i ./styles/core-ux.css -o ./dist/core-ux.css --watch",
-    "test": "node --import ./tests/bootstrap.mjs --test tests/*.test.js"
+    "test": "node --import ./tests/bootstrap.mjs --test tests/*.test.js",
+    "test:browser": "node --import ./tests/bootstrap.mjs --test tests/browser/overlay-presentation.test.js"
   },
   "dependencies": {
     "lucide": "^1.31.0"

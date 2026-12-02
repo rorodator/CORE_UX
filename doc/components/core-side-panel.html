@@ -27,7 +27,9 @@
             <div class="callout callout--theme">
                 Same overlay/surface tokens as <code>core-modal</code>. Optional motion uses
                 <code>--core-overlay-enter-duration</code> and <code>--core-overlay-leave-duration</code>
-                (default <code>0ms</code>). A drawer slides from its edge; the dialog translation token is not used.
+                (default <code>0ms</code>). A drawer travels by <code>--core-overlay-drawer-translate</code>
+                (default <code>100%</code>) and stays opaque unless <code>--core-overlay-drawer-opacity</code>
+                is set below <code>1</code>. The dialog translation token is not used.
                 See <a href="../theming.html">Theming</a>.
             </div>
         </header>
@@ -59,8 +61,11 @@
             Presentation is the same contract as <a href="core-modal.html"><code>core-modal</code></a>:
             functional close, focus restoration, and <code>core-side-panel-close</code> happen immediately.
             A non-zero <code>--core-overlay-*</code> duration may keep a non-interactive exit on screen
-            until the animation finishes. <code>prefers-reduced-motion: reduce</code> settles immediately.
-            Closes are not cancelable.
+            until the animation finishes. <code>close({ immediate: true })</code> hides that surface
+            in the same turn and does not dispatch <code>core-side-panel-close</code>.
+            <code>prefers-reduced-motion: reduce</code> settles immediately.
+            Closes from the backdrop, ×, or Escape are not cancelable.
+            A nested panel is a separate overlay: the outer panel's motion does not target it.
         </p>
 
         <section class="demo-section">

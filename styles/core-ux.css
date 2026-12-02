@@ -1340,7 +1340,9 @@
  * Overlay presentation. Opacity and transform only.
  * Durations of 0ms (the default) never apply these rules: the controller
  * settles without setting an entering/leaving phase.
- * Dialog surfaces move by --core-overlay-translate. Drawers travel from their edge.
+ * Dialog surfaces move by --core-overlay-translate.
+ * Drawers travel by --core-overlay-drawer-translate (default 100%).
+ * --core-overlay-drawer-opacity defaults to 1, so the slide stays opaque.
  */
 @keyframes core-overlay-backdrop-in {
   from { opacity: 0; }
@@ -1375,43 +1377,91 @@
 }
 
 @keyframes core-overlay-drawer-in-right {
-  from { transform: translate3d(100%, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
+  from {
+    opacity: var(--core-overlay-drawer-opacity, 1);
+    transform: translate3d(var(--core-overlay-drawer-translate, 100%), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 @keyframes core-overlay-drawer-out-right {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(100%, 0, 0); }
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: var(--core-overlay-drawer-opacity, 1);
+    transform: translate3d(var(--core-overlay-drawer-translate, 100%), 0, 0);
+  }
 }
 
 @keyframes core-overlay-drawer-in-left {
-  from { transform: translate3d(-100%, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
+  from {
+    opacity: var(--core-overlay-drawer-opacity, 1);
+    transform: translate3d(calc(var(--core-overlay-drawer-translate, 100%) * -1), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 @keyframes core-overlay-drawer-out-left {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-100%, 0, 0); }
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: var(--core-overlay-drawer-opacity, 1);
+    transform: translate3d(calc(var(--core-overlay-drawer-translate, 100%) * -1), 0, 0);
+  }
 }
 
 @keyframes core-overlay-drawer-in-top {
-  from { transform: translate3d(0, -100%, 0); }
-  to { transform: translate3d(0, 0, 0); }
+  from {
+    opacity: var(--core-overlay-drawer-opacity, 1);
+    transform: translate3d(0, calc(var(--core-overlay-drawer-translate, 100%) * -1), 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 @keyframes core-overlay-drawer-out-top {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(0, -100%, 0); }
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: var(--core-overlay-drawer-opacity, 1);
+    transform: translate3d(0, calc(var(--core-overlay-drawer-translate, 100%) * -1), 0);
+  }
 }
 
 @keyframes core-overlay-drawer-in-bottom {
-  from { transform: translate3d(0, 100%, 0); }
-  to { transform: translate3d(0, 0, 0); }
+  from {
+    opacity: var(--core-overlay-drawer-opacity, 1);
+    transform: translate3d(0, var(--core-overlay-drawer-translate, 100%), 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 @keyframes core-overlay-drawer-out-bottom {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(0, 100%, 0); }
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: var(--core-overlay-drawer-opacity, 1);
+    transform: translate3d(0, var(--core-overlay-drawer-translate, 100%), 0);
+  }
 }
 
 .core-modal-host[data-core-overlay-phase="leaving"],
@@ -1425,7 +1475,7 @@
   pointer-events: none;
 }
 
-.core-modal-host[data-core-overlay-phase="entering"] .core-modal-backdrop {
+.core-modal-host[data-core-overlay-phase="entering"] > .core-modal-backdrop {
   animation-name: core-overlay-backdrop-in;
   animation-duration: var(--core-overlay-backdrop-enter-duration, var(--core-overlay-enter-duration));
   animation-timing-function: var(--core-overlay-enter-easing);
@@ -1433,7 +1483,7 @@
   animation-iteration-count: 1;
 }
 
-.core-modal-host[data-core-overlay-phase="leaving"] .core-modal-backdrop {
+.core-modal-host[data-core-overlay-phase="leaving"] > .core-modal-backdrop {
   animation-name: core-overlay-backdrop-out;
   animation-duration: var(--core-overlay-backdrop-leave-duration, var(--core-overlay-leave-duration));
   animation-timing-function: var(--core-overlay-leave-easing);
@@ -1441,7 +1491,7 @@
   animation-iteration-count: 1;
 }
 
-.core-modal-host[data-core-overlay-phase="entering"] .core-modal {
+.core-modal-host[data-core-overlay-phase="entering"] > .core-modal {
   animation-name: core-overlay-dialog-in;
   animation-duration: var(--core-overlay-surface-enter-duration, var(--core-overlay-enter-duration));
   animation-timing-function: var(--core-overlay-enter-easing);
@@ -1449,7 +1499,7 @@
   animation-iteration-count: 1;
 }
 
-.core-modal-host[data-core-overlay-phase="leaving"] .core-modal {
+.core-modal-host[data-core-overlay-phase="leaving"] > .core-modal {
   animation-name: core-overlay-dialog-out;
   animation-duration: var(--core-overlay-surface-leave-duration, var(--core-overlay-leave-duration));
   animation-timing-function: var(--core-overlay-leave-easing);
@@ -1457,7 +1507,7 @@
   animation-iteration-count: 1;
 }
 
-.core-side-panel-host[data-core-overlay-phase="entering"] .core-side-panel-backdrop {
+.core-side-panel-host[data-core-overlay-phase="entering"] > .core-side-panel-backdrop {
   animation-name: core-overlay-backdrop-in;
   animation-duration: var(--core-overlay-backdrop-enter-duration, var(--core-overlay-enter-duration));
   animation-timing-function: var(--core-overlay-enter-easing);
@@ -1465,7 +1515,7 @@
   animation-iteration-count: 1;
 }
 
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel-backdrop {
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel-backdrop {
   animation-name: core-overlay-backdrop-out;
   animation-duration: var(--core-overlay-backdrop-leave-duration, var(--core-overlay-leave-duration));
   animation-timing-function: var(--core-overlay-leave-easing);
@@ -1473,57 +1523,57 @@
   animation-iteration-count: 1;
 }
 
-.core-side-panel-host[data-core-overlay-phase="entering"] .core-side-panel--right,
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--right,
-.core-side-panel-host[data-core-overlay-phase="entering"] .core-side-panel--left,
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--left,
-.core-side-panel-host[data-core-overlay-phase="entering"] .core-side-panel--top,
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--top,
-.core-side-panel-host[data-core-overlay-phase="entering"] .core-side-panel--bottom,
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--bottom {
+.core-side-panel-host[data-core-overlay-phase="entering"] > .core-side-panel--right,
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--right,
+.core-side-panel-host[data-core-overlay-phase="entering"] > .core-side-panel--left,
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--left,
+.core-side-panel-host[data-core-overlay-phase="entering"] > .core-side-panel--top,
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--top,
+.core-side-panel-host[data-core-overlay-phase="entering"] > .core-side-panel--bottom,
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--bottom {
   animation-duration: var(--core-overlay-surface-enter-duration, var(--core-overlay-enter-duration));
   animation-timing-function: var(--core-overlay-enter-easing);
   animation-fill-mode: both;
   animation-iteration-count: 1;
 }
 
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--right,
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--left,
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--top,
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--bottom {
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--right,
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--left,
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--top,
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--bottom {
   animation-duration: var(--core-overlay-surface-leave-duration, var(--core-overlay-leave-duration));
   animation-timing-function: var(--core-overlay-leave-easing);
 }
 
-.core-side-panel-host[data-core-overlay-phase="entering"] .core-side-panel--right {
+.core-side-panel-host[data-core-overlay-phase="entering"] > .core-side-panel--right {
   animation-name: core-overlay-drawer-in-right;
 }
 
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--right {
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--right {
   animation-name: core-overlay-drawer-out-right;
 }
 
-.core-side-panel-host[data-core-overlay-phase="entering"] .core-side-panel--left {
+.core-side-panel-host[data-core-overlay-phase="entering"] > .core-side-panel--left {
   animation-name: core-overlay-drawer-in-left;
 }
 
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--left {
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--left {
   animation-name: core-overlay-drawer-out-left;
 }
 
-.core-side-panel-host[data-core-overlay-phase="entering"] .core-side-panel--top {
+.core-side-panel-host[data-core-overlay-phase="entering"] > .core-side-panel--top {
   animation-name: core-overlay-drawer-in-top;
 }
 
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--top {
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--top {
   animation-name: core-overlay-drawer-out-top;
 }
 
-.core-side-panel-host[data-core-overlay-phase="entering"] .core-side-panel--bottom {
+.core-side-panel-host[data-core-overlay-phase="entering"] > .core-side-panel--bottom {
   animation-name: core-overlay-drawer-in-bottom;
 }
 
-.core-side-panel-host[data-core-overlay-phase="leaving"] .core-side-panel--bottom {
+.core-side-panel-host[data-core-overlay-phase="leaving"] > .core-side-panel--bottom {
   animation-name: core-overlay-drawer-out-bottom;
 }
 
@@ -1541,10 +1591,10 @@
     transition: none;
   }
 
-  .core-modal-host[data-core-overlay-phase] .core-modal-backdrop,
-  .core-modal-host[data-core-overlay-phase] .core-modal,
-  .core-side-panel-host[data-core-overlay-phase] .core-side-panel-backdrop,
-  .core-side-panel-host[data-core-overlay-phase] .core-side-panel {
+  .core-modal-host[data-core-overlay-phase] > .core-modal-backdrop,
+  .core-modal-host[data-core-overlay-phase] > .core-modal,
+  .core-side-panel-host[data-core-overlay-phase] > .core-side-panel-backdrop,
+  .core-side-panel-host[data-core-overlay-phase] > .core-side-panel {
     animation: none;
   }
 

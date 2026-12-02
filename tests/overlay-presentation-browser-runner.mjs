@@ -11,9 +11,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveBrowser } from './overlay-browser-bin.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const chromePath = '/usr/local/bin/google-chrome';
 
 /**
  * @param {unknown} data
@@ -128,7 +128,7 @@ async function main() {
     if (globalThis.Event?.name === 'GlobalEvent') {
         throw new Error('Runner inherited the linkedom Event. Start it without the test bootstrap.');
     }
-    assert.equal(fs.existsSync(chromePath), true, 'google-chrome is required');
+    const chromePath = resolveBrowser();
     assert.equal(fs.existsSync(path.join(root, 'dist/core-ux.css')), true);
 
     const server = http.createServer((request, response) => {
@@ -238,6 +238,8 @@ async function main() {
             tick();
         })`);
         assert.equal(ready, true);
+        const drawerToken = await evaluate(session, `getComputedStyle(document.documentElement).getPropertyValue('--core-overlay-drawer-translate').trim()`);
+        assert.equal(drawerToken, '100%');
 
         const opened = await evaluate(session, `window.overlayLab.open('motion-modal')`);
         assert.equal(opened.open, true);
@@ -335,6 +337,76 @@ async function main() {
         assert.equal(stacked.afterEscape.lowerOpen, false);
         assert.equal(stacked.afterEscape.upperOpen, false);
         assert.equal(stacked.afterEscape.activeId, 'trigger');
+
+        const immediateEnter = await evaluate(session, `(() => {
+            window.overlayLab.focusTrigger();
+            document.getElementById('motion-modal').setAttribute('open', '');
+            const during = window.overlayLab.snapshot('motion-modal');
+            const after = window.overlayLab.immediate('motion-modal');
+            return { during, after };
+        })()`);
+        assert.equal(immediateEnter.during.open, true);
+        assert.equal(immediateEnter.during.phase, 'entering');
+        assert.equal(immediateEnter.after.open, false);
+        assert.equal(immediateEnter.after.hidden, true);
+        assert.equal(immediateEnter.after.phase, null);
+        assert.equal(immediateEnter.after.events, 0);
+        assert.equal(immediateEnter.after.connected, true);
+        assert.equal(immediateEnter.after.activeId, 'trigger');
+
+        const immediateLeave = await evaluate(session, `(() => {
+            const overlay = document.getElementById('motion-modal');
+            window.overlayLab.focusTrigger();
+            overlay.setAttribute('open', '');
+            let events = 0;
+            overlay.addEventListener('core-modal-close', () => { events += 1; });
+            overlay.requestClose('escape');
+            const during = window.overlayLab.snapshot('motion-modal');
+            const after = window.overlayLab.immediate('motion-modal');
+            overlay.show();
+            const reopened = window.overlayLab.snapshot('motion-modal');
+            overlay.close({ immediate: true });
+            return { events, during, after, reopened };
+        })()`);
+        assert.equal(immediateLeave.events, 1);
+        assert.equal(immediateLeave.during.phase, 'leaving');
+        assert.equal(immediateLeave.during.hidden, false);
+        assert.equal(immediateLeave.after.events, 0);
+        assert.equal(immediateLeave.after.hidden, true);
+        assert.equal(immediateLeave.after.connected, true);
+        assert.equal(immediateLeave.reopened.open, true);
+        assert.equal(immediateLeave.reopened.hidden, false);
+        assert.equal(immediateLeave.reopened.activeId, 'modal-field');
+
+        const nested = await evaluate(session, `window.overlayLab.nested()`);
+        assert.equal(nested.opened.nestedInsideOuter, true);
+        assert.equal(nested.opened.outer.phase, 'entering');
+        assert.match(nested.opened.outer.surfaceAnimation, /core-overlay-dialog-in/);
+        assert.match(nested.opened.nested.surfaceAnimation, /core-overlay-dialog-in/);
+        assert.equal(nested.opened.nested.activeId, 'nested-field');
+        assert.equal(nested.leaving.nestedOpen, true);
+        assert.equal(nested.leaving.nestedPhase, 'entering');
+        assert.match(nested.leaving.nestedSurfaceAnimation, /core-overlay-dialog-in/);
+        assert.match(nested.leaving.outer.surfaceAnimation, /core-overlay-dialog-out/);
+        assert.equal(nested.leaving.nestedHidden, false);
+        assert.equal(nested.leaving.outer.phase, 'leaving');
+        assert.equal(nested.leaving.outer.inert, true);
+        assert.equal(nested.leaving.outerContainsNested, true);
+        assert.equal(nested.after.outerHidden, true);
+        assert.equal(nested.after.nestedOpen, true);
+        assert.equal(nested.after.nestedConnected, true);
+        await evaluate(session, `document.getElementById('nested-modal').close({ immediate: true })`);
+
+        const consumer = await evaluate(session, `window.overlayLab.consumerAnimation()`);
+        assert.equal(consumer.duringLeave, 'running');
+        assert.equal(consumer.after, 'running');
+        assert.equal(consumer.hidden, true);
+
+        const shortEnter = await evaluate(session, `window.overlayLab.shortEnter()`);
+        assert.equal(shortEnter.open, true);
+        assert.equal(shortEnter.phase, 'visible');
+        assert.equal(shortEnter.hidden, false);
+        assert.equal(shortEnter.activeId, 'modal-field');
 
         await session.send('Emulation.setEmulatedMedia', {
             features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]

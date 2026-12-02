@@ -81,6 +81,8 @@
   --core-overlay-enter-easing: ease-out;
   --core-overlay-leave-easing: ease-in;
   --core-overlay-translate: 0.5rem;
+  --core-overlay-drawer-translate: 100%;
+  --core-overlay-drawer-opacity: 1;
 }
 
 .core-ux-root {

@@ -53,7 +53,7 @@
                 <tbody>
                     <tr><td><code>open</code> (property)</td><td>boolean</td><td>Get / set; reflects the <code>open</code> attribute.</td></tr>
                     <tr><td><code>show()</code></td><td>void</td><td>Opens the modal (same as setting <code>open</code>).</td></tr>
-                    <tr><td><code>close()</code></td><td>void</td><td>Closes unconditionally and silently (same as removing <code>open</code>). Use after a confirmed operation; focus is restored.</td></tr>
+                    <tr><td><code>close(options?)</code></td><td>void</td><td>Closes unconditionally and silently (same as removing <code>open</code>). Use after a confirmed operation; focus is restored. <code>close({ immediate: true })</code> also hides the visual surface in the same turn, including a leave that is already running. The element stays connected. No close event is dispatched.</td></tr>
                     <tr><td><code>requestClose(reason = 'request')</code></td><td>boolean</td><td>Same path as a user dismissal: dispatches <code>core-modal-request-close</code>, then closes and dispatches <code>core-modal-close</code> unless prevented. Returns <code>true</code> when the modal closed.</td></tr>
                 </tbody>
             </table>
@@ -117,8 +117,13 @@
             <p>
                 During the exit paint the dialog is not interactive: no pointer events, no tab stop,
                 <code>aria-hidden</code>, and it is not exposed as a dialog. Removing the element,
-                or switching to reduced motion, hides it immediately. Do not wait for the animation
+                switching to reduced motion, or calling <code>close({ immediate: true })</code>
+                hides it immediately and keeps the instance. Use that after a session teardown,
+                when private content must not stay painted, or when the host will remain in the
+                page. A normal user dismissal may still animate. Do not wait for the animation
                 before completing a save, navigating, or clearing private content.
+                Motion rules target only this dialog's own host, backdrop, and surface, so a
+                nested dialog keeps its own presentation.
             </p>
             <pre class="demo__code"><code>.core-ux-root {
   --core-overlay-enter-duration: 180ms;

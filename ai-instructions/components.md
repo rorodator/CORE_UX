@@ -153,15 +153,27 @@ unlock the page while another overlay remains open.
   removed from the focus stack immediately. The close event has already fired.
 - Each overlay owns its generation. A stale animation completion cannot hide
   a reopened overlay or reveal one that closed. There is no animation queue.
-- Disconnect, a structural re-render while closed, or
+- `close({ immediate: true })` on `core-modal` and `core-side-panel` hides the
+  visual surface in the same turn, including a leave already running. It does
+  not dispatch a close event, does not destroy the element, and does not
+  require the consumer to touch internal DOM. User dismissal stays animated
+  when durations are set. Disconnect, a structural re-render while leaving, or
   `prefers-reduced-motion: reduce` (including a change during the animation)
-  cancels the visual immediately. Reduced motion does not change focus or
+  also cancels the visual immediately. Reduced motion does not change focus or
   close behavior.
+- Presentation selectors are direct children of that overlay's host. A nested
+  modal or panel owns its own host and is not animated by its ancestor. An
+  ancestor that is leaving stays inert, so descendants are not interactive.
 - `inert` is applied only to a **leaving** overlay host, never to `document`
   or an ancestor. Opening removes it before focus moves inside.
 - Dialog motion is opacity plus `--core-overlay-translate` on Y. Drawer
-  motion slides in from the panel's edge. Both use the same duration and
-  easing tokens. Floating menus are not part of this lifecycle.
+  motion uses `--core-overlay-drawer-translate` (default `100%`) and
+  `--core-overlay-drawer-opacity` (default `1`, opaque). Both use the same
+  duration and easing tokens. Floating menus are not part of this lifecycle.
+- `npm test` stays portable and does not launch a browser. `npm run test:browser`
+  is the required browser check. Set `CORE_UX_BROWSER` to an executable path
+  to choose it; a missing path, or no Chrome/Chromium on `PATH`, fails the
+  command instead of skipping coverage.
 
 ## i18n
 

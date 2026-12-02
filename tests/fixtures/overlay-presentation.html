@@ -33,6 +33,9 @@
     <button id="trigger" type="button">Open</button>
     <core-modal id="motion-modal" title="Motion dialog">
         <input id="modal-field">
+        <core-modal id="nested-modal" title="Nested dialog">
+            <input id="nested-field">
+        </core-modal>
     </core-modal>
     <core-modal id="lower-modal" title="Lower dialog">
         <input id="lower-field">
@@ -231,6 +234,81 @@
                         overflow: document.body.style.overflow || ''
                     }
                 };
+            },
+            immediate(id) {
+                const overlay = byId(id);
+                const eventName = overlay.tagName === 'CORE-MODAL' ? 'core-modal-close' : 'core-side-panel-close';
+                let events = 0;
+                const onClose = () => {
+                    events += 1;
+                };
+                overlay.addEventListener(eventName, onClose);
+                overlay.close({ immediate: true });
+                overlay.removeEventListener(eventName, onClose);
+                return { ...snapshot(overlay), events, connected: overlay.isConnected };
+            },
+            nested() {
+                const outer = byId('motion-modal');
+                const nested = byId('nested-modal');
+                focusTrigger();
+                outer.setAttribute('open', '');
+                nested.setAttribute('open', '');
+                const opened = {
+                    outer: snapshot(outer),
+                    nested: snapshot(nested),
+                    nestedInsideOuter: hostOf(outer).contains(hostOf(nested))
+                };
+                outer.close();
+                const nestedLeaving = snapshot(nested);
+                const leaving = {
+                    outer: snapshot(outer),
+                    nestedOpen: nested.hasAttribute('open'),
+                    nestedPhase: nestedLeaving.phase,
+                    nestedHidden: nestedLeaving.hidden,
+                    nestedSurfaceAnimation: nestedLeaving.surfaceAnimation,
+                    outerContainsNested: hostOf(outer).contains(nested)
+                };
+                outer.close({ immediate: true });
+                return {
+                    opened,
+                    leaving,
+                    after: {
+                        outerHidden: hostOf(outer).hasAttribute('hidden'),
+                        nestedOpen: nested.hasAttribute('open'),
+                        nestedConnected: nested.isConnected
+                    }
+                };
+            },
+            async consumerAnimation() {
+                const overlay = byId('motion-modal');
+                focusTrigger();
+                overlay.setAttribute('open', '');
+                const surface = surfaceOf(overlay);
+                const extra = surface.animate(
+                    [{ opacity: 1 }, { opacity: 0.85 }],
+                    { duration: 5000, iterations: Infinity }
+                );
+                overlay.close();
+                const duringLeave = extra.playState;
+                overlay.close({ immediate: true });
+                const after = extra.playState;
+                extra.cancel();
+                return { duringLeave, after, hidden: hostOf(overlay).hasAttribute('hidden') };
+            },
+            async shortEnter() {
+                const overlay = byId('motion-modal');
+                overlay.style.setProperty('--core-overlay-enter-duration', '16ms');
+                overlay.style.setProperty('--core-overlay-leave-duration', '16ms');
+                focusTrigger();
+                overlay.setAttribute('open', '');
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 80);
+                });
+                const opened = snapshot(overlay);
+                overlay.style.removeProperty('--core-overlay-enter-duration');
+                overlay.style.removeProperty('--core-overlay-leave-duration');
+                overlay.close({ immediate: true });
+                return opened;
             },
             disconnect(id) {
                 const overlay = byId(id);

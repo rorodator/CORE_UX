@@ -2,6 +2,7 @@ import { Core_UXSlotElement } from '../../lib/base/core-ux-slot-element.js';
 import { createElement, mountTrustedHtml, hasBoolAttr } from 'CORE_JS/lib/utils/dom.js';
 import { parseTrustedHtmlFragment, readTrustedLightDom } from '../../lib/dom/trusted-html.js';
 import { OverlayFocusController } from '../../lib/overlays/overlay-focus-controller.js';
+import { OverlayPresentation, ownedOverlayPart } from '../../lib/overlays/overlay-presentation.js';
 import { registerCoreComponent } from '../../lib/register-core-component.js';
 
 /**
@@ -18,9 +19,15 @@ export class CoreSidePanel extends Core_UXSlotElement {
         this._footerContent = '';
         this._uid = Math.random().toString(36).slice(2, 9);
         this._nameWarningShown = false;
+        this._immediatePresentation = false;
         this._focusController = new OverlayFocusController({
-            getDialog: () => this.querySelector('.core-side-panel'),
+            getDialog: () => ownedOverlayPart(this, 'core-side-panel-host', 'core-side-panel'),
             onEscape: () => this._close('escape')
+        });
+        this._presentation = new OverlayPresentation({
+            getHost: () => ownedOverlayPart(this, 'core-side-panel-host'),
+            getSurface: () => ownedOverlayPart(this, 'core-side-panel-host', 'core-side-panel'),
+            getBackdrop: () => ownedOverlayPart(this, 'core-side-panel-host', 'core-side-panel-backdrop')
         });
     }
 
@@ -35,6 +42,7 @@ export class CoreSidePanel extends Core_UXSlotElement {
 
     onDisconnect() {
         this._focusController.deactivate();
+        this._presentation.release();
     }
 
     attributeChangedCallback(name) {
@@ -108,6 +116,7 @@ export class CoreSidePanel extends Core_UXSlotElement {
     }
 
     ui_render() {
+        this._presentation.invalidateStructure();
         const host = createElement('div', {
             className: 'core-side-panel-host',
             attrs: { hidden: true, role: 'presentation' }
@@ -270,19 +279,46 @@ export class CoreSidePanel extends Core_UXSlotElement {
         panel.classList.add(this.sizeClass);
     }
 
+    /**
+     * Functional open/close is synchronous. Presentation may continue afterwards
+     * and must not move focus or delay `core-side-panel-close`.
+     */
     _syncOpen() {
-        const host = this.querySelector('.core-side-panel-host');
+        if (!this.isConnected || !ownedOverlayPart(this, 'core-side-panel-host')) {
+            return;
+        }
         if (this.open) {
-            if (!host) {
-                return;
-            }
-            host.removeAttribute('hidden');
-            host.classList.add('core-side-panel-host--open');
+            const wasActive = this._focusController.active;
+            this._presentation.presentOpen();
             this._focusController.activate();
-        } else {
-            host?.classList.remove('core-side-panel-host--open');
-            host?.setAttribute('hidden', '');
-            this._focusController.deactivate();
+            if (wasActive) {
+                this._focusController.ensureFocusWithin();
+            }
+            return;
+        }
+        this._focusController.deactivate();
+        this._presentation.presentClose({ immediate: this._immediatePresentation });
+    }
+
+    /**
+     * Closes unconditionally and silently (same as removing `open`).
+     * Does not dispatch `core-side-panel-close`. `{ immediate: true }` hides
+     * the visual surface in this turn, including a leave already running,
+     * and keeps the element connected.
+     *
+     * @param {{ immediate?: boolean }} [options]
+     */
+    close(options = {}) {
+        const immediate = options?.immediate === true;
+        this._immediatePresentation = immediate;
+        try {
+            if (this.open) {
+                this.removeAttribute('open');
+            } else if (immediate) {
+                this._presentation.dismiss();
+            }
+        } finally {
+            this._immediatePresentation = false;
         }
     }
 
@@ -290,6 +326,9 @@ export class CoreSidePanel extends Core_UXSlotElement {
      * @param {string} reason
      */
     _close(reason) {
+        if (!this.open) {
+            return;
+        }
         this.removeAttribute('open');
         this.dispatchEvent(new CustomEvent('core-side-panel-close', {
             bubbles: true,
@@ -297,9 +336,28 @@ export class CoreSidePanel extends Core_UXSlotElement {
         }));
     }
 
+    /**
+     * Ignores close controls that belong to a nested panel.
+     *
+     * @param {Element} control
+     * @returns {boolean}
+     */
+    _ownsControl(control) {
+        return control.closest('core-side-panel') === this;
+    }
+
     ui_toFunctional() {
-        this.bindDelegated('click', '[data-core-side-panel-backdrop]', () => this._close('backdrop'));
-        this.bindDelegated('click', '[data-core-side-panel-close]', () => this._close('close'));
+        this.bindDelegated('click', '[data-core-side-panel-backdrop]', (_event, match) => {
+            if (this._ownsControl(match)) {
+                this._close('backdrop');
+            }
+        });
+        this.bindDelegated('click', '[data-core-side-panel-close]', (_event, match) => {
+            if (this._ownsControl(match)) {
+                this._close('close');
+            }
+        });
+        this._syncOpen();
     }
 
     cleanFunctional() {

@@ -109,6 +109,40 @@ Pre-computed alpha colours — do **not** rely on Tailwind opacity modifiers wit
 | `--core-multiselect-option-height` | Row height in multi-select list | `2.75rem` |
 | `--core-multiselect-list-rows` | Visible rows before scroll | `6` |
 
+### Overlay presentation
+
+Optional enter/leave motion for `core-modal` and `core-side-panel`. **Default durations are `0ms`**, which is today's instant open and close. Set a duration on `.core-ux-root` to opt in. Layer tokens, when set, replace the generic duration for that layer only.
+
+Motion never delays `open` / `close`, focus, Escape, or close events. A leaving overlay is inert and ignores pointer and keyboard input. `prefers-reduced-motion: reduce` skips the transition and settles immediately. Disconnecting the overlay cancels a running exit.
+
+| Variable | Role | Default |
+|----------|------|---------|
+| `--core-overlay-enter-duration` | Enter duration when a layer token is unset | `0ms` |
+| `--core-overlay-leave-duration` | Leave duration when a layer token is unset | `0ms` |
+| `--core-overlay-backdrop-enter-duration` | Backdrop enter override | unset (uses enter duration) |
+| `--core-overlay-backdrop-leave-duration` | Backdrop leave override | unset (uses leave duration) |
+| `--core-overlay-surface-enter-duration` | Dialog / drawer enter override | unset (uses enter duration) |
+| `--core-overlay-surface-leave-duration` | Dialog / drawer leave override | unset (uses leave duration) |
+| `--core-overlay-enter-easing` | Enter easing | `ease-out` |
+| `--core-overlay-leave-easing` | Leave easing | `ease-in` |
+| `--core-overlay-translate` | Dialog surface travel on Y. Drawers do not use it | `0.5rem` |
+| `--core-overlay-drawer-translate` | Drawer travel from its edge. `100%` is a full slide | `100%` |
+| `--core-overlay-drawer-opacity` | Drawer opacity at the start of enter and the end of leave. `1` keeps the slide opaque | `1` |
+
+```css
+.core-ux-root {
+  --core-overlay-enter-duration: 180ms;
+  --core-overlay-leave-duration: 140ms;
+  --core-overlay-backdrop-enter-duration: 140ms;
+  --core-overlay-surface-enter-duration: 180ms;
+  --core-overlay-translate: 0.5rem;
+  --core-overlay-drawer-translate: 100%;
+  --core-overlay-drawer-opacity: 1;
+}
+```
+
+Use time values (`ms` or `s`) and a length for the translation. Opacity and transform only; there is no layout animation.
+
 ## Dark mode
 
 Built-in dark palette: set `data-core-theme="dark"` on `.core-ux-root`.

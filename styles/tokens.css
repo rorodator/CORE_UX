@@ -68,6 +68,21 @@
   /* Layout tokens (component behaviour) */
   --core-multiselect-option-height: 2.75rem;
   --core-multiselect-list-rows: 6;
+
+  /*
+   * Overlay presentation. Durations default to 0ms so modal and side panel
+   * stay instant until a consumer opts in. Layer tokens are optional overrides;
+   * when unset, CSS and the presentation controller fall back to the generic
+   * enter/leave duration. Do not point the generic tokens at the layer tokens:
+   * a var() on :root would resolve before an app override inherits.
+   */
+  --core-overlay-enter-duration: 0ms;
+  --core-overlay-leave-duration: 0ms;
+  --core-overlay-enter-easing: ease-out;
+  --core-overlay-leave-easing: ease-in;
+  --core-overlay-translate: 0.5rem;
+  --core-overlay-drawer-translate: 100%;
+  --core-overlay-drawer-opacity: 1;
 }
 
 .core-ux-root {

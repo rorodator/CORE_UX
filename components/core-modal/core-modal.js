@@ -6,6 +6,7 @@ import {
     findFirstEditableField,
     resolveFocusTarget
 } from '../../lib/overlays/overlay-focus-controller.js';
+import { OverlayPresentation, ownedOverlayPart } from '../../lib/overlays/overlay-presentation.js';
 import { registerCoreComponent } from '../../lib/register-core-component.js';
 
 const INITIAL_FOCUS_SELECTOR = '[data-core-initial-focus]';
@@ -28,10 +29,16 @@ export class CoreModal extends Core_UXSlotElement {
         this._footerContent = '';
         this._uid = Math.random().toString(36).slice(2, 9);
         this._nameWarningShown = false;
+        this._immediatePresentation = false;
         this._focusController = new OverlayFocusController({
-            getDialog: () => this.querySelector('.core-modal'),
+            getDialog: () => ownedOverlayPart(this, 'core-modal-host', 'core-modal'),
             onEscape: () => this.requestClose('escape'),
             getInitialFocus: (dialog) => this._resolveInitialFocus(dialog)
+        });
+        this._presentation = new OverlayPresentation({
+            getHost: () => ownedOverlayPart(this, 'core-modal-host'),
+            getSurface: () => ownedOverlayPart(this, 'core-modal-host', 'core-modal'),
+            getBackdrop: () => ownedOverlayPart(this, 'core-modal-host', 'core-modal-backdrop')
         });
     }
 
@@ -46,6 +53,7 @@ export class CoreModal extends Core_UXSlotElement {
 
     onDisconnect() {
         this._focusController.deactivate();
+        this._presentation.release();
     }
 
     attributeChangedCallback(name) {
@@ -105,9 +113,23 @@ export class CoreModal extends Core_UXSlotElement {
     /**
      * Closes the modal unconditionally (same as removing the `open` attribute).
      * Use after a confirmed operation; does not dispatch close events.
+     * `{ immediate: true }` hides the visual surface in this turn, including a
+     * leave that is already running, and keeps the element connected.
+     *
+     * @param {{ immediate?: boolean }} [options]
      */
-    close() {
-        this.open = false;
+    close(options = {}) {
+        const immediate = options?.immediate === true;
+        this._immediatePresentation = immediate;
+        try {
+            if (this.open) {
+                this.open = false;
+            } else if (immediate) {
+                this._presentation.dismiss();
+            }
+        } finally {
+            this._immediatePresentation = false;
+        }
     }
 
     /**
@@ -162,6 +184,7 @@ export class CoreModal extends Core_UXSlotElement {
     }
 
     ui_render() {
+        this._presentation.invalidateStructure();
         const host = createElement('div', {
             className: 'core-modal-host',
             attrs: { hidden: true, role: 'presentation' }
@@ -298,18 +321,25 @@ export class CoreModal extends Core_UXSlotElement {
         }
     }
 
+    /**
+     * Functional open/close is synchronous. Presentation may continue afterwards
+     * and must not move focus, keep the trap, or delay `core-modal-close`.
+     */
     _syncOpen() {
-        const host = this.querySelector('.core-modal-host');
-        if (this.open) {
-            if (!host) {
-                return;
-            }
-            host.removeAttribute('hidden');
-            this._focusController.activate();
-        } else {
-            host?.setAttribute('hidden', '');
-            this._focusController.deactivate();
+        if (!this.isConnected || !ownedOverlayPart(this, 'core-modal-host')) {
+            return;
         }
+        if (this.open) {
+            const wasActive = this._focusController.active;
+            this._presentation.presentOpen();
+            this._focusController.activate();
+            if (wasActive) {
+                this._focusController.ensureFocusWithin();
+            }
+            return;
+        }
+        this._focusController.deactivate();
+        this._presentation.presentClose({ immediate: this._immediatePresentation });
     }
 
     /**
@@ -333,21 +363,23 @@ export class CoreModal extends Core_UXSlotElement {
 
     ui_toFunctional() {
         // Keeps focus inside the dialog when a backdrop click is denied.
+        // A leaving host is non-interactive; these handlers also ignore it.
         this.bindDelegated('mousedown', '[data-core-modal-backdrop]', (event, match) => {
-            if (this._ownsControl(match)) {
+            if (this.open && this._ownsControl(match)) {
                 event.preventDefault();
             }
         });
         this.bindDelegated('click', '[data-core-modal-backdrop]', (_event, match) => {
-            if (this._ownsControl(match)) {
+            if (this.open && this._ownsControl(match)) {
                 this.requestClose('backdrop');
             }
         });
         this.bindDelegated('click', '[data-core-modal-close]', (_event, match) => {
-            if (this._ownsControl(match)) {
+            if (this.open && this._ownsControl(match)) {
                 this.requestClose('close');
             }
         });
+        this._syncOpen();
     }
 
     /**

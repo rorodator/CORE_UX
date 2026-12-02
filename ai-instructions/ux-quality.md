@@ -40,15 +40,16 @@ Use the smallest CORE_UX primitives that express those states consistently.
 - Keep all actions keyboard reachable and preserve visible focus.
 - Do not rely on color alone for status.
 - Design mobile-first and test narrow layouts.
-- Respect `prefers-reduced-motion`; motion must not be required to understand state. The kit implements this in `styles/core-ux.css` (side panel, notifications, spinners, and related transitions) and skips enter/exit animation classes in `core-notif` when the user prefers reduced motion.
+- Respect `prefers-reduced-motion`; motion must not be required to understand state. The kit implements this in `styles/core-ux.css` (overlay presentation, notifications, spinners, and related transitions) and skips enter/exit animation classes in `core-notif` when the user prefers reduced motion. Overlay enter/leave is off unless `--core-overlay-*` durations are non-zero, and reduced motion settles that optional motion immediately. `close({ immediate: true })` hides a running leave without waiting for it.
 
 Modal overlays (`core-modal`, `core-side-panel`) require a non-empty `title` or
 `aria-label`. The components move focus inside only on opening, contain Tab and
 Shift+Tab, support Escape, and restore a valid pre-open focus target on close.
 Simple attribute updates must preserve focus and stateful slotted content.
-Focus containment with `aria-modal="true"` is the baseline; `inert` and body
-scroll locking are intentionally deferred until they can be coordinated safely
-across concurrent overlays.
+Focus containment with `aria-modal="true"` is the baseline. Body scroll
+locking stays deferred until it can be coordinated safely across concurrent
+overlays. A leaving overlay host may be `inert` so its exit paint is not a
+dialog; open overlays are not inert, and `inert` is never applied to the page.
 
 `core-modal` focus and closing guidance:
 

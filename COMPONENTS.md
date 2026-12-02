@@ -66,8 +66,8 @@ Components extend `Core_HTMLElement` via `Core_UXElement` and render with `ui_re
 
 | Tag | Notes |
 |-----|--------|
-| `<core-modal>` | `open` (attr/property), accessible `title` or `aria-label`, `size` sm \| lg \| full; `data-core-initial-focus`, `data-core-modal-close`; `show()`, `close()`, `requestClose(reason)`; trapped focus, Escape, focus restoration; events `core-modal-request-close` (cancelable), `core-modal-close` |
-| `<core-side-panel>` | `open`, accessible `title` or `aria-label`, `position` left \| right \| top \| bottom, `size` sm \| lg \| full; trapped focus, Escape, focus restoration; event `core-side-panel-close` |
+| `<core-modal>` | `open` (attr/property), accessible `title` or `aria-label`, `size` sm \| lg \| full; `data-core-initial-focus`, `data-core-modal-close`; `show()`, `close()`, `close({ immediate: true })`, `requestClose(reason)`; trapped focus, Escape, focus restoration; events `core-modal-request-close` (cancelable), `core-modal-close`. Optional enter/leave via `--core-overlay-*` (default instant) |
+| `<core-side-panel>` | `open`, accessible `title` or `aria-label`, `position` left \| right \| top \| bottom, `size` sm \| lg \| full; `close()`, `close({ immediate: true })`; trapped focus, Escape, focus restoration; event `core-side-panel-close`. Same optional `--core-overlay-*` motion; drawers travel by `--core-overlay-drawer-translate` (default `100%`) |
 
 ## Examples
 

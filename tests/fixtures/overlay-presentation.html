@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en" class="core-ux-root">
+<head>
+    <meta charset="UTF-8">
+    <title>Overlay presentation lab</title>
+    <link rel="stylesheet" href="/dist/core-ux.css">
+    <style>
+        html, body { margin: 0; height: 100%; }
+        .core-ux-root {
+            --core-overlay-enter-duration: 200ms;
+            --core-overlay-leave-duration: 200ms;
+            --core-overlay-translate: 12px;
+        }
+        #page-target {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+        }
+        #trigger { position: relative; z-index: 2; }
+    </style>
+    <script src="/doc/assets/bootstrap.js"></script>
+    <script type="importmap">
+    {
+        "imports": {
+            "CORE_JS/lib/utils/dom.js": "/doc/assets/core-dom-shim.js",
+            "CORE_JS/lib/base/core-html-element.js": "/doc/assets/core-html-element-shim.js"
+        }
+    }
+    </script>
+</head>
+<body>
+    <button id="page-target" type="button">Page</button>
+    <button id="trigger" type="button">Open</button>
+    <core-modal id="motion-modal" title="Motion dialog">
+        <input id="modal-field">
+        <core-modal id="nested-modal" title="Nested dialog">
+            <input id="nested-field">
+        </core-modal>
+    </core-modal>
+    <core-modal id="lower-modal" title="Lower dialog">
+        <input id="lower-field">
+    </core-modal>
+    <core-modal id="upper-modal" title="Upper dialog">
+        <input id="upper-field">
+    </core-modal>
+    <core-side-panel id="motion-panel" title="Motion panel" position="right">
+        <button id="panel-action" type="button">Go</button>
+    </core-side-panel>
+    <script type="module">
+        import '/components/core-modal/core-modal.js';
+        import '/components/core-side-panel/core-side-panel.js';
+
+        const hostOf = (overlay) => overlay.querySelector('.core-modal-host, .core-side-panel-host');
+        const surfaceOf = (overlay) => overlay.querySelector('.core-modal, .core-side-panel');
+        const backdropOf = (overlay) => overlay.querySelector('.core-modal-backdrop, .core-side-panel-backdrop');
+
+        function snapshot(overlay) {
+            const host = hostOf(overlay);
+            const surface = surfaceOf(overlay);
+            const backdrop = backdropOf(overlay);
+            const hostStyle = getComputedStyle(host);
+            const surfaceStyle = getComputedStyle(surface);
+            const backdropStyle = getComputedStyle(backdrop);
+            const animations = [...backdrop.getAnimations(), ...surface.getAnimations()].map((animation) => ({
+                name: animation.animationName,
+                state: animation.playState
+            }));
+            return {
+                open: overlay.hasAttribute('open'),
+                phase: host.getAttribute('data-core-overlay-phase'),
+                hidden: host.hasAttribute('hidden'),
+                inert: host.inert === true || host.hasAttribute('inert'),
+                ariaHidden: host.getAttribute('aria-hidden'),
+                pointerEvents: hostStyle.pointerEvents,
+                descendantPointer: getComputedStyle(surface).pointerEvents,
+                role: surface.getAttribute('role'),
+                ariaModal: surface.getAttribute('aria-modal'),
+                labelledBy: surface.getAttribute('aria-labelledby') || '',
+                backdropAnimation: backdropStyle.animationName,
+                backdropOpacity: Number(backdropStyle.opacity),
+                surfaceAnimation: surfaceStyle.animationName,
+                surfaceOpacity: Number(surfaceStyle.opacity),
+                surfaceTransform: surfaceStyle.transform,
+                activeId: document.activeElement?.id || '',
+                activeClass: document.activeElement?.className || '',
+                overflow: document.body.style.overflow || document.documentElement.style.overflow || '',
+                animations,
+                reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            };
+        }
+
+        function hit(x, y) {
+            const element = document.elementFromPoint(x, y);
+            const overlay = element?.closest?.('core-modal, core-side-panel');
+            return {
+                id: element?.id || '',
+                className: typeof element?.className === 'string' ? element.className : '',
+                overlayId: overlay?.id || ''
+            };
+        }
+
+        function centerHit() {
+            return hit(Math.round(window.innerWidth / 2), Math.round(window.innerHeight / 2));
+        }
+
+        function byId(id) {
+            return document.getElementById(id);
+        }
+
+        function focusTrigger() {
+            byId('trigger').focus();
+        }
+
+        window.overlayLab = {
+            ready: true,
+            snapshot: (id) => snapshot(byId(id)),
+            centerHit,
+            focusTrigger,
+            open(id) {
+                focusTrigger();
+                const overlay = byId(id);
+                overlay.setAttribute('open', '');
+                return snapshot(overlay);
+            },
+            close(id) {
+                const overlay = byId(id);
+                const eventName = overlay.tagName === 'CORE-MODAL' ? 'core-modal-close' : 'core-side-panel-close';
+                let reason = null;
+                let openDuring = null;
+                const onClose = (event) => {
+                    reason = event.detail.reason;
+                    openDuring = overlay.hasAttribute('open');
+                };
+                overlay.addEventListener(eventName, onClose);
+                if (overlay.tagName === 'CORE-MODAL') {
+                    overlay.requestClose('escape');
+                } else {
+                    overlay.querySelector('[data-core-side-panel-close]').click();
+                }
+                overlay.removeEventListener(eventName, onClose);
+                return { ...snapshot(overlay), reason, openDuring, hit: centerHit() };
+            },
+            async settle(id) {
+                await new Promise((resolve) => {
+                    requestAnimationFrame(() => requestAnimationFrame(resolve));
+                });
+                const overlay = byId(id);
+                const animations = [backdropOf(overlay), surfaceOf(overlay)]
+                    .filter(Boolean)
+                    .flatMap((element) => element.getAnimations());
+                await Promise.race([
+                    Promise.all(animations.map((animation) => animation.finished.catch(() => undefined))),
+                    new Promise((_, reject) => {
+                        setTimeout(() => reject(new Error('overlay animation did not finish')), 3000);
+                    })
+                ]);
+                await new Promise((resolve) => {
+                    requestAnimationFrame(resolve);
+                });
+                return snapshot(overlay);
+            },
+            async reopenDuringLeave(id) {
+                const overlay = byId(id);
+                if (overlay.tagName === 'CORE-MODAL') {
+                    overlay.close();
+                } else {
+                    overlay.removeAttribute('open');
+                }
+                let leaving = [];
+                for (let attempt = 0; attempt < 6 && leaving.length === 0; attempt += 1) {
+                    await new Promise((resolve) => {
+                        requestAnimationFrame(resolve);
+                    });
+                    leaving = [backdropOf(overlay), surfaceOf(overlay)]
+                        .filter(Boolean)
+                        .flatMap((element) => element.getAnimations());
+                }
+                overlay.setAttribute('open', '');
+                const during = snapshot(overlay);
+                // Longer than the 200ms leave. A replaced CSS animation does not
+                // always settle Animation.finished, so the wait is the duration
+                // itself: a stale completion must not hide the reopened overlay.
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 350);
+                });
+                return { during, after: snapshot(overlay), leavingCount: leaving.length };
+            },
+            rapid(id) {
+                const overlay = byId(id);
+                for (let index = 0; index < 8; index += 1) {
+                    overlay.setAttribute('open', '');
+                    overlay.removeAttribute('open');
+                }
+                overlay.setAttribute('open', '');
+                return snapshot(overlay);
+            },
+            denyEscape(id) {
+                const overlay = byId(id);
+                const handler = (event) => event.preventDefault();
+                overlay.addEventListener('core-modal-request-close', handler);
+                document.dispatchEvent(new KeyboardEvent('keydown', {
+                    key: 'Escape',
+                    bubbles: true,
+                    cancelable: true
+                }));
+                const sample = snapshot(overlay);
+                overlay.removeEventListener('core-modal-request-close', handler);
+                return sample;
+            },
+            stack() {
+                const lower = byId('lower-modal');
+                const upper = byId('upper-modal');
+                focusTrigger();
+                lower.setAttribute('open', '');
+                upper.setAttribute('open', '');
+                upper.close();
+                const beforeEscape = {
+                    lower: snapshot(lower),
+                    upper: snapshot(upper),
+                    hit: centerHit()
+                };
+                document.dispatchEvent(new KeyboardEvent('keydown', {
+                    key: 'Escape',
+                    bubbles: true,
+                    cancelable: true
+                }));
+                return {
+                    beforeEscape,
+                    afterEscape: {
+                        lowerOpen: lower.hasAttribute('open'),
+                        upperOpen: upper.hasAttribute('open'),
+                        activeId: document.activeElement?.id || '',
+                        upperPhase: hostOf(upper).getAttribute('data-core-overlay-phase'),
+                        overflow: document.body.style.overflow || ''
+                    }
+                };
+            },
+            immediate(id) {
+                const overlay = byId(id);
+                const eventName = overlay.tagName === 'CORE-MODAL' ? 'core-modal-close' : 'core-side-panel-close';
+                let events = 0;
+                const onClose = () => {
+                    events += 1;
+                };
+                overlay.addEventListener(eventName, onClose);
+                overlay.close({ immediate: true });
+                overlay.removeEventListener(eventName, onClose);
+                return { ...snapshot(overlay), events, connected: overlay.isConnected };
+            },
+            nested() {
+                const outer = byId('motion-modal');
+                const nested = byId('nested-modal');
+                focusTrigger();
+                outer.setAttribute('open', '');
+                nested.setAttribute('open', '');
+                const opened = {
+                    outer: snapshot(outer),
+                    nested: snapshot(nested),
+                    nestedInsideOuter: hostOf(outer).contains(hostOf(nested))
+                };
+                outer.close();
+                const nestedLeaving = snapshot(nested);
+                const leaving = {
+                    outer: snapshot(outer),
+                    nestedOpen: nested.hasAttribute('open'),
+                    nestedPhase: nestedLeaving.phase,
+                    nestedHidden: nestedLeaving.hidden,
+                    nestedSurfaceAnimation: nestedLeaving.surfaceAnimation,
+                    outerContainsNested: hostOf(outer).contains(nested)
+                };
+                outer.close({ immediate: true });
+                return {
+                    opened,
+                    leaving,
+                    after: {
+                        outerHidden: hostOf(outer).hasAttribute('hidden'),
+                        nestedOpen: nested.hasAttribute('open'),
+                        nestedConnected: nested.isConnected
+                    }
+                };
+            },
+            async consumerAnimation() {
+                const overlay = byId('motion-modal');
+                focusTrigger();
+                overlay.setAttribute('open', '');
+                const surface = surfaceOf(overlay);
+                const extra = surface.animate(
+                    [{ opacity: 1 }, { opacity: 0.85 }],
+                    { duration: 5000, iterations: Infinity }
+                );
+                overlay.close();
+                const duringLeave = extra.playState;
+                overlay.close({ immediate: true });
+                const after = extra.playState;
+                extra.cancel();
+                return { duringLeave, after, hidden: hostOf(overlay).hasAttribute('hidden') };
+            },
+            async shortEnter() {
+                const overlay = byId('motion-modal');
+                overlay.style.setProperty('--core-overlay-enter-duration', '16ms');
+                overlay.style.setProperty('--core-overlay-leave-duration', '16ms');
+                focusTrigger();
+                overlay.setAttribute('open', '');
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 80);
+                });
+                const opened = snapshot(overlay);
+                overlay.style.removeProperty('--core-overlay-enter-duration');
+                overlay.style.removeProperty('--core-overlay-leave-duration');
+                overlay.close({ immediate: true });
+                return opened;
+            },
+            disconnect(id) {
+                const overlay = byId(id);
+                overlay.remove();
+                return { connected: overlay.isConnected };
+            }
+        };
+        document.documentElement.dataset.overlayLab = 'ready';
+    </script>
+</body>
+</html>

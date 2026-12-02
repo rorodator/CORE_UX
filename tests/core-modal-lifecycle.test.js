@@ -589,6 +589,41 @@ test('Escape on sibling core-modals closes only the focused overlay', () => {
     assertFocused(firstField);
 });
 
+test('a nested modal inside a closed ancestor does not own Escape or Tab', () => {
+    const { modal: outer, trigger } = mount({
+        content: '<input id="outer-field"><core-modal id="inner" title="Inner"><input id="inner-field"></core-modal>'
+    });
+    const innerCloses = [];
+    outer.setAttribute('open', '');
+    const inner = outer.querySelector('#inner');
+    inner.addEventListener('core-modal-close', (event) => {
+        if (event.target === inner) {
+            innerCloses.push(event.detail.reason);
+        }
+    });
+    inner.setAttribute('open', '');
+    const outerField = outer.querySelector('#outer-field');
+    assertFocused(inner.querySelector('#inner-field'));
+
+    outer.close();
+    assert.equal(inner.hasAttribute('open'), true);
+    assert.equal(outer.hasAttribute('open'), false);
+    assertFocused(trigger);
+
+    pressEscape();
+    assert.deepEqual(innerCloses, []);
+    assert.equal(inner.hasAttribute('open'), true);
+
+    const tabEvent = pressTab();
+    assert.equal(tabEvent.defaultPrevented, false);
+    assert.notEqual(document.activeElement, inner.querySelector('#inner-field'));
+
+    outer.show();
+    assert.equal(outer.hasAttribute('open'), true);
+    assert.equal(inner.hasAttribute('open'), true);
+    assertFocused(outerField);
+});
+
 test('Escape on nested core-modals closes only the inner overlay and restores outer focus', () => {
     const { modal: outer } = mount({
         content: '<input id="outer-field"><core-modal id="inner" title="Inner"><input id="inner-field"></core-modal>'

@@ -16,6 +16,7 @@
             <p class="lead">Dialog overlay. Toggle with the <code>open</code> attribute (or property / <code>show()</code>). Backdrop, ×, Escape, and author close controls request a close that the page may deny.</p>
             <div class="callout callout--theme">
                 Backdrop: <code>--core-color-overlay</code>. Panel: <code>--core-color-surface</code>, <code>--core-shadow-lg</code>.
+                Optional motion: <code>--core-overlay-enter-duration</code> and <code>--core-overlay-leave-duration</code> (default <code>0ms</code>, instant).
                 <a href="../theming.html">Theming reference</a>
             </div>
         </header>
@@ -99,6 +100,58 @@
                 show progress on the triggering action and decide in the event listener which reasons to deny.
             </p>
         </section>
+
+        <section>
+            <h2>Presentation</h2>
+            <p>
+                Opening and closing stay synchronous. Focus, the focus trap, Escape, and
+                <code>core-modal-close</code> do not wait for motion. With the default
+                <code>0ms</code> durations the dialog appears and disappears immediately.
+            </p>
+            <p>
+                Set <code>--core-overlay-*</code> on an ancestor (usually <code>.core-ux-root</code>)
+                to opt in. The backdrop fades. The dialog fades and moves by
+                <code>--core-overlay-translate</code>. Backdrop and surface durations can differ.
+                <code>prefers-reduced-motion: reduce</code> skips the transition.
+            </p>
+            <p>
+                During the exit paint the dialog is not interactive: no pointer events, no tab stop,
+                <code>aria-hidden</code>, and it is not exposed as a dialog. Removing the element,
+                or switching to reduced motion, hides it immediately. Do not wait for the animation
+                before completing a save, navigating, or clearing private content.
+            </p>
+            <pre class="demo__code"><code>.core-ux-root {
+  --core-overlay-enter-duration: 180ms;
+  --core-overlay-leave-duration: 140ms;
+  --core-overlay-translate: 0.5rem;
+}</code></pre>
+        </section>
+
+        <section class="demo-section">
+            <h3>Optional motion</h3>
+            <div class="demo">
+                <div class="demo__preview demo-overlay-motion">
+                    <core-button id="btn-open-motion" variant="secondary" label="Open with motion"></core-button>
+                    <core-modal id="modal-motion" title="Motion is optional">
+                        <p>This dialog uses the overlay duration tokens scoped to the demo.</p>
+                        <div data-core-footer>
+                            <core-button variant="ghost" label="Close" data-core-modal-close></core-button>
+                        </div>
+                    </core-modal>
+                </div>
+                <pre class="demo__code"><code>.demo-overlay-motion {
+  --core-overlay-enter-duration: 180ms;
+  --core-overlay-leave-duration: 140ms;
+}</code></pre>
+            </div>
+        </section>
+        <style>
+            .demo-overlay-motion {
+                --core-overlay-enter-duration: 180ms;
+                --core-overlay-leave-duration: 140ms;
+                --core-overlay-translate: 0.75rem;
+            }
+        </style>
 
         <section class="demo-section">
             <h3>Open a modal</h3>
@@ -265,6 +318,7 @@ bindOpen('btn-open-full', 'modal-full');
 bindOpen('btn-open-confirm', 'modal-confirm');
 bindOpen('btn-open-confirm-plain', 'modal-confirm-plain');
 bindOpen('btn-open-critical', 'modal-critical');
+bindOpen('btn-open-motion', 'modal-motion');
 
 ['modal-sm', 'modal-default', 'modal-lg', 'modal-full'].forEach((id) => {
     document.getElementById(id).addEventListener('core-modal-close', (e) => {

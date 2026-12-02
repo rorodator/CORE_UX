@@ -23,9 +23,12 @@
     <main class="main">
         <header class="hero">
             <h1><span class="tag">&lt;core-side-panel&gt;</span> <span class="badge badge--slot">slot</span> <span class="badge badge--event">event</span></h1>
-            <p class="lead">Slide-over drawer from any edge. Toggle with the <code>open</code> attribute. Closes on backdrop, ×, or Escape.</p>
+            <p class="lead">Drawer from any edge. Toggle with the <code>open</code> attribute. Closes on backdrop, ×, or Escape. Open and close are synchronous; motion is optional.</p>
             <div class="callout callout--theme">
-                Same overlay/surface tokens as <code>core-modal</code> — see <a href="../theming.html">Theming</a>.
+                Same overlay/surface tokens as <code>core-modal</code>. Optional motion uses
+                <code>--core-overlay-enter-duration</code> and <code>--core-overlay-leave-duration</code>
+                (default <code>0ms</code>). A drawer slides from its edge; the dialog translation token is not used.
+                See <a href="../theming.html">Theming</a>.
             </div>
         </header>
 
@@ -51,6 +54,13 @@
             not cancelable (unlike <a href="core-modal.html"><code>core-modal</code></a>). Changes to
             <code>title</code>, <code>position</code>, and <code>size</code> update in place so
             slotted form state and current focus are preserved.
+        </p>
+        <p>
+            Presentation is the same contract as <a href="core-modal.html"><code>core-modal</code></a>:
+            functional close, focus restoration, and <code>core-side-panel-close</code> happen immediately.
+            A non-zero <code>--core-overlay-*</code> duration may keep a non-interactive exit on screen
+            until the animation finishes. <code>prefers-reduced-motion: reduce</code> settles immediately.
+            Closes are not cancelable.
         </p>
 
         <section class="demo-section">

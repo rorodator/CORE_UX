@@ -2,6 +2,7 @@ import { Core_UXSlotElement } from '../../lib/base/core-ux-slot-element.js';
 import { createElement, mountTrustedHtml, hasBoolAttr } from 'CORE_JS/lib/utils/dom.js';
 import { parseTrustedHtmlFragment, readTrustedLightDom } from '../../lib/dom/trusted-html.js';
 import { OverlayFocusController } from '../../lib/overlays/overlay-focus-controller.js';
+import { OverlayPresentation } from '../../lib/overlays/overlay-presentation.js';
 import { registerCoreComponent } from '../../lib/register-core-component.js';
 
 /**
@@ -22,6 +23,11 @@ export class CoreSidePanel extends Core_UXSlotElement {
             getDialog: () => this.querySelector('.core-side-panel'),
             onEscape: () => this._close('escape')
         });
+        this._presentation = new OverlayPresentation({
+            getHost: () => this.querySelector('.core-side-panel-host'),
+            getSurface: () => this.querySelector('.core-side-panel'),
+            getBackdrop: () => this.querySelector('.core-side-panel-backdrop')
+        });
     }
 
     onConnect() {
@@ -35,6 +41,7 @@ export class CoreSidePanel extends Core_UXSlotElement {
 
     onDisconnect() {
         this._focusController.deactivate();
+        this._presentation.release();
     }
 
     attributeChangedCallback(name) {
@@ -108,6 +115,7 @@ export class CoreSidePanel extends Core_UXSlotElement {
     }
 
     ui_render() {
+        this._presentation.invalidateStructure();
         const host = createElement('div', {
             className: 'core-side-panel-host',
             attrs: { hidden: true, role: 'presentation' }
@@ -270,26 +278,34 @@ export class CoreSidePanel extends Core_UXSlotElement {
         panel.classList.add(this.sizeClass);
     }
 
+    /**
+     * Functional open/close is synchronous. Presentation may continue afterwards
+     * and must not move focus or delay `core-side-panel-close`.
+     */
     _syncOpen() {
-        const host = this.querySelector('.core-side-panel-host');
-        if (this.open) {
-            if (!host) {
-                return;
-            }
-            host.removeAttribute('hidden');
-            host.classList.add('core-side-panel-host--open');
-            this._focusController.activate();
-        } else {
-            host?.classList.remove('core-side-panel-host--open');
-            host?.setAttribute('hidden', '');
-            this._focusController.deactivate();
+        if (!this.isConnected || !this.querySelector('.core-side-panel-host')) {
+            return;
         }
+        if (this.open) {
+            const wasActive = this._focusController.active;
+            this._presentation.presentOpen();
+            this._focusController.activate();
+            if (wasActive) {
+                this._focusController.ensureFocusWithin();
+            }
+            return;
+        }
+        this._focusController.deactivate();
+        this._presentation.presentClose();
     }
 
     /**
      * @param {string} reason
      */
     _close(reason) {
+        if (!this.open) {
+            return;
+        }
         this.removeAttribute('open');
         this.dispatchEvent(new CustomEvent('core-side-panel-close', {
             bubbles: true,
@@ -300,6 +316,7 @@ export class CoreSidePanel extends Core_UXSlotElement {
     ui_toFunctional() {
         this.bindDelegated('click', '[data-core-side-panel-backdrop]', () => this._close('backdrop'));
         this.bindDelegated('click', '[data-core-side-panel-close]', () => this._close('close'));
+        this._syncOpen();
     }
 
     cleanFunctional() {

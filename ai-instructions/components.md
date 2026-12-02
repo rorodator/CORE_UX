@@ -129,10 +129,39 @@ initial target when it escaped the dialog while active.
 
 An unnamed overlay emits a console warning; the kit does not invent visible
 fallback text. Focus containment plus `aria-modal="true"` is the current
-baseline. The kit deliberately does not apply `inert` or body scroll locking:
-both require document-level coordination for nested/concurrent overlays, and a
-component-local implementation could inert an overlay ancestor or unlock the
-page while another overlay remains open.
+baseline. The kit deliberately does not apply document scroll locking: it
+needs coordination across nested overlays, and a component-local lock could
+unlock the page while another overlay remains open.
+
+### Presentation vs functional state
+
+`lib/overlays/overlay-presentation.js` is the shared enter/leave mechanism for
+`core-modal` and `core-side-panel`. Do not duplicate it in either component.
+
+- **Functional** state is the `open` attribute. `show()`, `close()`,
+  `requestClose()`, focus, the focus stack, and close events settle in the
+  same turn as today.
+- **Presentation** phase is `hidden`, `entering`, `visible`, or `leaving`.
+  It is not a business API and must not be waited on.
+- Durations default to `0ms` (`--core-overlay-enter-duration`,
+  `--core-overlay-leave-duration`, optional backdrop/surface overrides,
+  easing, and `--core-overlay-translate`). Unset or zero durations keep the
+  instant behavior. See [THEMING.md](../THEMING.md).
+- A non-zero duration may leave the painted surface up briefly after a
+  functional close. That surface is `inert`, `aria-hidden`, not a dialog,
+  and does not receive pointer events, Escape, or backdrop clicks. It is
+  removed from the focus stack immediately. The close event has already fired.
+- Each overlay owns its generation. A stale animation completion cannot hide
+  a reopened overlay or reveal one that closed. There is no animation queue.
+- Disconnect, a structural re-render while closed, or
+  `prefers-reduced-motion: reduce` (including a change during the animation)
+  cancels the visual immediately. Reduced motion does not change focus or
+  close behavior.
+- `inert` is applied only to a **leaving** overlay host, never to `document`
+  or an ancestor. Opening removes it before focus moves inside.
+- Dialog motion is opacity plus `--core-overlay-translate` on Y. Drawer
+  motion slides in from the panel's edge. Both use the same duration and
+  easing tokens. Floating menus are not part of this lifecycle.
 
 ## i18n
 
